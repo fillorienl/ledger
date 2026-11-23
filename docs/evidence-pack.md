@@ -1,6 +1,6 @@
 # Evidence pack specification
 
-Status: **draft**. Sections 2 (audit log) and 4 (agent register) are written; the other sections are placeholders.
+Status: **draft**. Sections 2 (audit log), 3 (human oversight) and 4 (agent register) are written; the other sections are placeholders.
 
 Article references follow Regulation (EU) 2024/1689 as amended by the Digital Omnibus (Regulation (EU) 2026/1744). None have been checked against the consolidated text yet, so every reference is marked `[unverified]` until it is.
 
@@ -20,7 +20,7 @@ Each section below answers three questions:
 
 1. Manifest and integrity (placeholder)
 2. Audit log (drafted)
-3. Human oversight records (placeholder)
+3. Human oversight records (drafted)
 4. Agent register and risk classification (drafted)
 5. Technical documentation support (placeholder)
 
@@ -126,11 +126,108 @@ The OTel GenAI semantic conventions are still in development status, and attribu
 
 ## 3. Human oversight records
 
-_Not drafted._
+Who oversees each agent and what they did: the oversight measures each agent version supports, who is assigned to oversee it, and every human intervention in what it does. Each intervention is also a `human_intervention` record in the audit log (section 2). This section adds who made it, what authority they had, and what it acted on.
 
-- **Contains (sketch):** who is assigned oversight for each agent, with their competence, training and authority. Each intervention (approve, reject, override, stop): who did it, when, and which audit log records it links to.
-- **Answers:** Art. 14 `[unverified]` (system designed for oversight, including override and stop). Art. 26(2) `[unverified]` (deployer assigns oversight to competent people).
-- **Rejected if:** TBD.
+The records show that oversight was set up and used. They cannot show that a person thought carefully before deciding, only who decided what, when and how quickly. The pack reports those facts and leaves the judgement to the auditor.
+
+**Agents that are not high-risk.** The same rule as in 2.1 applies. The pack still includes their oversight records, but labels them as voluntary evidence and does not cite Art. 14 or 26 as obligations for those agents.
+
+### 3.1 Answers
+
+| Article | What it asks | What the section supplies |
+|---|---|---|
+| Art. 14(1) and (3) `[unverified]` | High-risk systems are designed so that natural persons can oversee them effectively while in use. The measures are built in by the provider, or identified by the provider for the deployer to put in place. | The oversight measures declared for each agent version (3.2). |
+| Art. 13(3)(d) `[unverified]` | The instructions for use describe the oversight measures. | A reference to where each declared measure is specified (3.2). |
+| Art. 14(4)(a)–(c) `[unverified]` | The people assigned can understand the system's capabilities and limits, monitor it, stay aware of automation bias and interpret its output. | Training and competence records (3.3), and intervention statistics (3.5). |
+| Art. 14(4)(d) `[unverified]` | They can decide not to use the system, or disregard, override or reverse its output. | `reject`, `override` and `reverse` interventions (3.4). |
+| Art. 14(4)(e) `[unverified]` | They can interrupt the system with a stop button or a similar procedure that brings it to a halt in a safe state. | `stop` interventions, and whether activity actually ceased (3.4, 3.5). |
+| Art. 26(2) `[unverified]` | Deployers assign oversight to natural persons with the necessary competence, training, authority and support. | Oversight assignments (3.3). |
+| Art. 26(5) `[unverified]` | Deployers monitor the system, and suspend its use when they have reason to think it presents a risk. | `suspend` interventions with their reasons (3.4). |
+
+Art. 13 and 14 are design duties on the provider; Art. 26 duties fall on the deployer. Which rows apply to an agent depends on the organisation's role in the register (4.2).
+
+### 3.2 Contains: oversight measures
+
+For each agent version (4.2), the oversight measures it supports:
+
+| Field | Notes |
+|---|---|
+| `agent_id`, `version` | |
+| `source` | Where the measures are specified: the provider's instructions for use, or the organisation's own design documents if it is the provider. |
+| `implemented_by` | Built into the agent by the provider, or for the deployer to put in place (Art. 14(3)(a) and (b) `[unverified]`). |
+| `gates` | Actions that need a human decision before they run: which tools, under which conditions (e.g. payments above a limit, emails to outside addresses). For each gate, what happens when nobody answers: wait, reject or escalate. |
+| `override` | Which outputs or actions a person can disregard, override or reverse, and how. |
+| `stop` | How to stop the agent: the scope (one run, one agent, every agent), who can trigger it, and what a safe state means for this agent (e.g. what happens to tool calls already in flight). |
+| `monitoring` | What overseers can see while the agent runs: review queues, alerts, dashboards. |
+
+### 3.3 Contains: oversight assignments
+
+One record per person per assignment. Changes to assignments are recorded in the audit log chain, the same way as register changes (4.5).
+
+| Field | Notes |
+|---|---|
+| `person_id` | A natural person, never a team, role or shared account. See open questions on personal data. |
+| `agents` | The agents the assignment covers. |
+| `from`, `to` | When the assignment applies. UTC. |
+| `authority` | Which interventions the person may make (approve, reject, override, reverse, stop, suspend), per agent. |
+| `competence` | The person's role, and why they are competent for this agent's domain (e.g. a recruiter overseeing a CV-screening agent). |
+| `training` | Training completed, with dates and references, including on the agent's limitations and on automation bias (Art. 14(4)(a)–(b) `[unverified]`). |
+| `support` | Who the person escalates to, and who covers for them. |
+| `assigned_by`, `assigned_at` | |
+
+### 3.4 Contains: interventions
+
+One record per intervention: any human decision about what an agent does or produces.
+
+| Field | Notes |
+|---|---|
+| `seq` | The matching `human_intervention` record in the audit log. |
+| `type` | `approve` or `reject` a gated action; `override` an output before it takes effect; `reverse` an action already taken; `stop` a run or agent now; `suspend` an agent until further notice (Art. 26(5) `[unverified]`); `resume` after a stop or suspension. |
+| `person_id` | Who decided. |
+| `presented_at` | When the decision was put to the person, e.g. when the approval request was created. |
+| `decided_at` | When the person decided. UTC, from the system where the decision was made. |
+| `target` | What the intervention acted on: the `trace_id`, `span_id` and `seq` of the action or output. A bulk decision lists every target, so one click on 200 actions shows as one decision covering 200. For `stop` and `suspend`, the scope. |
+| `shown_ref` | Hash of what the person was shown when deciding, plus a pointer to it if it was captured. Same rules as `content_ref` in 2.3. |
+| `reason` | Free text. See open questions on when it is required. |
+| `channel` | Where the decision was made (approval UI, chat, API), and the identity provider that authenticated the person. |
+| `outcome` | What happened next (the action ran, was blocked, the agent halted), with the `seq` of the resulting records. |
+
+### 3.5 Contains: checks against the audit log
+
+For each agent in the window, Ledger compares the oversight records with the audit log (section 2):
+
+- **Gated actions without an approval.** Actions covered by a gate (3.2) with no `approve` before them in the same trace.
+- **Actions after a rejection.** Rejected actions that ran anyway.
+- **Activity after a stop or suspension.** Records from the stopped scope after the `stop` or `suspend` and before a `resume`, and how long the agent took to halt.
+- **Interventions outside authority.** Interventions by people with no assignment covering that agent, intervention type and time.
+- **Unassigned periods.** Periods when the agent was active and no assignment covered it, or nobody covering it could stop it.
+- **Intervention statistics.** Per agent and gate: the number of interventions, the share approved, rejected and overridden, the median and shortest time to decide, and the bulk decisions. Ledger reports the numbers and does not judge whether oversight was meaningful.
+
+### 3.6 Rejected if
+
+1. Oversight is assigned to a team, a role, or a shared or service account, not a named natural person.
+2. There is no record of the assigned people's competence, training or authority, or nobody assigned has the authority to stop the agent.
+3. An automated decision is recorded as a human one: another model, a rule engine, or a default applied when nobody answered in time.
+4. Interventions are identified only by a free-text name or a user ID the agent reported, with no identity provider behind it.
+5. Gated actions ran without an approval, or after a rejection, and the pack does not explain it.
+6. Agent activity continued after a stop or suspension with no explanation. That suggests the stop does not bring the agent to a halt.
+7. An intervention does not link to what it acted on, so the auditor cannot tell what the person approved.
+8. Intervention statistics are missing, or a bulk approval is counted as many separate reviews. Either hides automation bias from the auditor (Art. 14(4)(b) `[unverified]`).
+9. Periods when a high-risk agent ran with nobody assigned are not shown.
+10. Interventions here have no matching `human_intervention` records in the audit log, or the other way round.
+11. Art. 14 is cited for an agent the register does not classify as high-risk, or a high-risk agent has no declared oversight measures.
+
+### 3.7 Open questions
+
+- **How interventions reach Ledger.** Ledger is not an agent runtime, so approval gates and stop buttons live in the agent's own system. Options: that system emits OTel spans or events for each intervention, under a `ledger.*` attribute namespace unless the GenAI conventions add attributes for human decisions; or it calls a Ledger API. OTel keeps a single ingest path.
+- **Trusting the reported identity.** Ledger records whichever person the agent's system reports, so a compromised agent could forge approvals. Should an intervention carry proof from the identity provider (e.g. a signed token), so Ledger can check who decided?
+- **Overseer identity vs. personal data.** Overseers' names in an append-only chain raise the same GDPR problem as content (2.8). One option: the chain holds a pseudonymous `person_id`, and the link to the real person sits in a separate store with its own retention.
+- **Assigned vs. on duty.** An assignment does not show that someone was available. Should the pack include rosters or on-call schedules, or are assignments enough?
+- **Stop tests.** When no real stop happened in the window, should the pack require a recorded test of the stop mechanism?
+- **When a reason is required.** Proposal: required for `reject`, `override`, `reverse`, `stop` and `suspend`, and optional for `approve`.
+- **Two-person verification.** Art. 14(5) `[unverified]` requires two people to verify results from remote biometric identification before anyone acts on them. This follows the 2.8 decision on whether those systems are in v1.
+- **Explanations to affected people.** Art. 86 `[unverified]` gives people affected by some high-risk decisions a right to an explanation. Should intervention records be built so a deployer can trace a decision about a person back to the agent's output and the human decision?
+- **AI literacy.** Art. 4 `[unverified]` requires AI literacy among staff, but the Omnibus may have changed this duty. Until that is checked, training records count only as support for Art. 26(2), not as evidence for Art. 4.
 
 ---
 
